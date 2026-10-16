@@ -1,7 +1,7 @@
 // =====================================================
-// 家庭共享购物清单 · Cloudflare Worker
-// 依赖：Cloudflare D1 数据库
-// 部署方式见同目录 README.md
+// 家庭共享购物清单 · Pages Functions 路由
+// 所有 /api/* 请求都会进入这里（同域，无 CORS 问题）
+// 绑定：D1 (env.DB)
 // =====================================================
 
 const PRESET_CATEGORIES = [
@@ -15,34 +15,46 @@ const PRESET_CATEGORIES = [
   { id: 'other',  name: '其他', emoji: '📦', sort: 90 },
 ];
 
-const DEFAULT_HOUSE_TOKEN_TTL = 0; // 永久有效（0 = 不过期）
+export async function onRequest(context) {
+  const { request, env } = context;
+  const url = new URL(request.url);
+  const method = request.method;
+  const segs = (context.params.path || []).map(decodeURIComponent);
+  // segs 示例：['houses', 'xxx', 'items'] → /api/houses/xxx/items
 
-export default {
-  async fetch(request, env, ctx) {
-    const url = new URL(request.url);
-    const path = url.pathname;
-    const method = request.method;
+  // CORS 预检（同域下一般不会触发，保留以防万一）
+  if (method === 'OPTIONS') {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, X-User-Token',
+        'Access-Control-Max-Age': '86400',
+      },
+    });
+  }
 
-    try {
-      // 健康检查
-      if (path === '/health' && method === 'GET') {
-        return jsonResponse({ status: 'ok', service: 'shopping-list', ts: Date.now() });
-      }
+  try {
+    // 健康检查
+    if (segs[0] === 'health' && method === 'GET') {
+      return jsonResponse({ status: 'ok', service: 'shopping-list', ts: Date.now() });
+    }
 
-      // 解析路由 /houses/:houseId/...
-      // 支持 /houses/:houseId/join, /houses/:houseId/items 等
-      const match = path.match(/^\/houses\/([^\/]+)(?:\/([^\/]+))?(?:\/([^\/]+))?$/);
-      if (!match) {
-        return jsonResponse({ success: false, message: 'Route not found' }, 404);
-      }
-      const houseId = match[1];
-      const section = match[2] || '';
-      const itemId = match[3] || '';
+    // --- 房间操作 ---
+    if (segs[0] === 'houses') {
+      const houseId = segs[1] || '';
+      const section = segs[2] || '';
+      const itemId = segs[3] || '';
 
-      // --- 房间操作 ---
-      if (section === '' && method === 'POST') {
+      // 创建家庭：POST /api/houses
+      if (!houseId && method === 'POST') {
         return await createHouse(request, env);
       }
+      if (!houseId) {
+        return jsonResponse({ success: false, message: '缺少家庭 ID' }, 400);
+      }
+
       if (section === 'join' && method === 'POST') {
         return await joinHouse(request, env, houseId);
       }
@@ -58,33 +70,27 @@ export default {
       if (section === 'stats' && method === 'GET') {
         return await getStats(env, houseId);
       }
-
-      // --- 分类操作 ---
       if (section === 'categories') {
         if (method === 'GET') return await getCategories(env, houseId);
         if (method === 'POST') return await addCategory(request, env, houseId);
       }
-
-      // --- 清单项目操作 ---
       if (section === 'items') {
         if (method === 'GET') return await getItems(env, houseId, url);
         if (method === 'POST') return await addItem(request, env, houseId);
         if (method === 'PATCH' && itemId) return await updateItem(request, env, houseId, itemId);
         if (method === 'DELETE' && itemId) return await deleteItem(env, houseId, itemId);
       }
-
-      // 清空已勾
       if (section === 'clear-done' && method === 'POST') {
         return await clearDone(env, houseId);
       }
-
-      return jsonResponse({ success: false, message: `Route not found: ${method} ${path}` }, 404);
-    } catch (e) {
-      console.error('Worker error:', e);
-      return jsonResponse({ success: false, message: '服务异常，请稍后重试' }, 500);
     }
-  },
-};
+
+    return jsonResponse({ success: false, message: `Route not found: ${method} /${segs.join('/')}` }, 404);
+  } catch (e) {
+    console.error('API error:', e);
+    return jsonResponse({ success: false, message: '服务异常，请稍后重试' }, 500);
+  }
+}
 
 // =====================================================
 // 房间相关
@@ -276,7 +282,6 @@ async function updateItem(request, env, houseId, itemId) {
   ).bind(itemId, houseId).first();
   if (!item) return jsonResponse({ success: false, message: '项目不存在' }, 404);
 
-  // 只允许更新这几个字段
   const fields = [];
   const binds = [];
 
@@ -356,7 +361,6 @@ async function getStats(env, houseId) {
     env.DB.prepare("SELECT COUNT(*) as n FROM items WHERE house_id = ?").bind(houseId).first(),
   ]);
 
-  // 本周添加数（按 category 分组）
   const byCategory = await env.DB.prepare(
     `SELECT category, COUNT(*) as count FROM items
      WHERE house_id = ? AND updated_at > datetime('now', '-7 days')
@@ -390,9 +394,9 @@ function jsonResponse(data, status = 200) {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      'Access-Control-Allow-Origin': env.ALLOWED_ORIGIN || '*',
+      'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Headers': 'Content-Type, X-User-Token',
       'Cache-Control': 'no-cache',
     },
   });
@@ -402,7 +406,6 @@ function isoNow() {
   return new Date().toISOString();
 }
 
-// 类 nanoid 的随机字符串（无依赖）
 function nanoid(size = 8) {
   const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
   const arr = new Uint8Array(size);
@@ -413,7 +416,3 @@ function nanoid(size = 8) {
   }
   return out;
 }
-
-// CORS 预检（放在 fetch 顶部）
-// 注：Cloudflare 会在 OPTIONS 请求前调用 fetch，这里处理
-// 实际上我们上面代码没有 OPTIONS 分支，靠 jsonResponse 里的头处理

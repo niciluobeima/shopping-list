@@ -15,7 +15,7 @@
     LAST_SYNC: "sl_lastSync",
   };
 
-  const WORKER = window.WORKER_URL;
+  const WORKER = window.API_BASE || window.WORKER_URL;
 
   // ---------- 本地状态 ----------
   const state = {

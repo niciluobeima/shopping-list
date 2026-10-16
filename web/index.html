@@ -7,17 +7,15 @@
 <meta name="description" content="家庭成员共享购物清单">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#10b981">
-<link rel="apple-touch-icon" href="icon.png">
-<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
-<link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="app"></div>
 
 <script>
-// Worker API 地址（部署后替换）
-window.WORKER_URL = 'https://shopping-list.2437276194.workers.dev';
+window.API_BASE = '/api';
 </script>
 <script src="app.js"></script>
 </body>

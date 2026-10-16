@@ -1,5 +1,5 @@
 -- 家庭共享购物清单 · D1 数据库结构
--- 部署：npx wrangler d1 apply --config wrangler.toml
+-- 执行：npx wrangler d1 execute shopping-list-db --remote --file web/functions/api/schema.sql
 
 -- 家庭房间
 CREATE TABLE IF NOT EXISTS houses (

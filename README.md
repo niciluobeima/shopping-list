@@ -1,6 +1,8 @@
 # 家庭共享购物清单
 
-一个 Cloudflare Workers + D1 的极简购物清单，全家人共享一份，浏览器打开就能用（PWA 可添加到主屏）。
+一个 Cloudflare Pages + Functions + D1 的极简购物清单，全家人共享一份，浏览器打开就能用（PWA 可添加到主屏）。
+
+> **架构说明**：前端（Pages）和 API（Pages Functions）在**同一个域名**下（如 `shopping-list-c6p.pages.dev`），没有跨域问题，不需要单独的 Worker 域名，国内网络环境也能直接访问。
 
 ## 特性
 
@@ -16,11 +18,28 @@
 
 | 资源 | 一个月用量 | 免费额度 | 使用率 |
 |---|---|---|---|
-| Workers 请求 | ~1500 次 | 100 万/月 | 0.15% |
-| D1 写入 | ~100 次 | 500 万/月 | 0.002% |
+| Functions 请求 | ~1500 次 | 10 万/天 | 0.15% |
+| D1 写入 | ~100 次 | 500 万/天 | 0.002% |
 | D1 存储 | <1MB | 5GB | 0.02% |
 
 **完全免费额度内，一个家庭用 10 年都用不完。**
+
+---
+
+## 目录结构
+
+```
+shopping-list/
+├── README.md                    本文件
+├── wrangler.toml               根配置（Pages 构建 + D1 绑定）
+└── web/                         Pages 站点（构建输出目录）
+    ├── index.html
+    ├── app.js                    业务逻辑
+    ├── style.css                样式
+    ├── manifest.json            PWA 配置
+    ├── icon.svg                 图标
+    └── functions/api/[[path]].js  API（Pages Functions，同域）
+```
 
 ---
 
@@ -30,198 +49,70 @@
 
 需要：
 - Cloudflare 账号（免费注册 https://dash.cloudflare.com）
-- Wrangler CLI（用 npx 即可，不需全局安装）
-- Node.js 18+
+- GitHub 仓库（已推好代码）
 
-### 2. 部署 Worker
+### 2. 创建 D1 数据库
 
 ```bash
-cd worker
-
-# 登录 Cloudflare
-npx wrangler login
-
-# 创建 D1 数据库
 npx wrangler d1 create shopping-list-db
-# 会返回一个 database_id，如 "abc123def456"
+# 会返回 database_id
 ```
 
-**编辑 `wrangler.toml`**，把返回的 `database_id` 填进去：
+把返回的 `database_id` 填到根目录 `wrangler.toml` 里：
 
 ```toml
 [[d1_databases]]
 binding = "DB"
 database_name = "shopping-list-db"
-database_id = "abc123def456"   # ← 替换成你的 ID
+database_id = "你的-D1-ID"
 ```
 
-**建表**（把 schema.sql 里的表建到 D1）：
+### 3. 建表
 
 ```bash
-npx wrangler d1 execute shopping-list-db --remote --file schema.sql
+# 使用根目录的 wrangler.toml（因为绑定在根配置）
+npx wrangler d1 execute shopping-list-db --remote --file web/functions/api/schema.sql
 ```
 
-预期看到 `Executed N queries` 之类的输出，无报错即成功。
+> 注意：D1 绑定是配置在**根目录** `wrangler.toml` 里的，所以建表也用它。
 
-**部署 Worker**：
+### 4. 部署 Pages
 
-```bash
-npx wrangler deploy
+1. Cloudflare Dashboard → Workers & Pages → Create → Pages → **Connect to Git**
+2. 选 `shopping-list` 仓库
+3. **Framework preset**：`None`
+4. **Build command**：留空
+5. **Build output directory**：`web`
+6. **Root directory**：留空
+7. 保存部署
+
+> 关键：Pages Functions 必须在**构建输出目录下**的 `functions/` 文件夹里。因为构建输出目录是 `web/`，所以 Functions 在 `web/functions/api/`。
+
+### 5. 验证
+
+部署完成后访问 `https://你的项目.pages.dev/api/health`，应返回：
+```json
+{"status":"ok","service":"shopping-list","ts":"..."}
 ```
 
-部署成功后，会返回一个 Worker URL，类似：
-```
-https://shopping-list.<你的账号>.workers.dev
-```
-
-**验证**：
-
-```bash
-curl https://shopping-list.<你的账号>.workers.dev/health
-# 应返回 {"status":"ok","service":"shopping-list",...}
-```
-
-### 3. 部署前端（Cloudflare Pages）
-
-在 Cloudflare Dashboard → Workers & Pages → Create → Pages：
-
-- **项目名称**：`shopping-list`
-- **上传方式**：拖拽上传 `web/` 目录的**全部内容**（不是 web 目录本身）
-- 或者用 Git 集成：把 `web/` 作为子目录关联 GitHub
-
-**或者用直接上传（最简单）**：
-
-1. 打开 `web/` 目录，全选所有文件（index.html、app.js、style.css、manifest.json、icon.svg）
-2. 拖到 Cloudflare Pages 上传区域
-3. 等 1 分钟构建完成
-
-部署完成后得到 `https://shopping-list.pages.dev`（或你的自定义子域）
-
-### 4. 配置前端指向 Worker
-
-**编辑 `web/index.html`**，把：
-
-```html
-<script>
-  window.WORKER_URL = 'https://shopping-list.YOUR-CF-ACCOUNT.workers.dev';
-</script>
-```
-
-改成你的实际 Worker URL，然后重新上传 Pages。
-
-### 5. 使用
-
-- 打开你的 Pages URL（如 `https://shopping-list.pages.dev`）
-- 首次访问点"创建家庭"
-- 输入家庭名称 + 你的昵称 → 创建
-- 点右上角"👥 邀请" → 复制邀请链接发给家人
-- 家人点链接 → 输入昵称 → 加入
-- 完成 ✅
+然后访问首页，创建家庭 → 添加物品 → 邀请家人。
 
 ---
 
-## 本地开发调试
+## 本地开发
 
-### 启动 Worker 本地开发
-
-```bash
-cd worker
-npx wrangler dev
-```
-
-会启动本地服务 `http://localhost:8787`，同时可以连接本地 D1。
-
-### 启动前端本地开发
+### 本地跑 Functions
 
 ```bash
-cd web
-npx serve -p 3000
+npx wrangler pages dev web
 ```
 
-或直接用 Python：
+会启动本地服务，同时连接本地 D1。第一次会提示装依赖。
+
+### 本地建表（本地 D1）
 
 ```bash
-python -m http.server 3000
-```
-
-然后打开 `http://localhost:3000`，把 `index.html` 里的 `WORKER_URL` 改成 `http://localhost:8787`。
-
-### 测试 API
-
-```bash
-# 健康检查
-curl http://localhost:8787/health
-
-# 创建家庭
-curl -X POST http://localhost:8787/houses \
-  -H "Content-Type: application/json" \
-  -d '{"name":"测试家","creator":"测试"}'
-
-# 添加项目
-curl -X POST http://localhost:8787/houses/<houseId>/items \
-  -H "Content-Type: application/json" \
-  -d '{"name":"牛奶","category":"daily","qty":"2L","addedBy":"测试"}'
-
-# 拉清单
-curl http://localhost:8787/houses/<houseId>/items
-```
-
----
-
-## 目录结构
-
-```
-shopping-list/
-├── README.md                    本文件
-├── worker/                      Worker 后端
-│   ├── index.js                 路由和处理逻辑
-│   ├── schema.sql               D1 数据库结构（用 `d1 execute --remote --file` 建表）
-│   ├── wrangler.toml            Worker 配置
-│   └── package.json
-└── web/                         前端 PWA
-    ├── index.html
-    ├── app.js                   业务逻辑
-    ├── style.css                样式
-    ├── manifest.json            PWA 配置
-    └── icon.svg                 图标
-```
-
----
-
-## 数据模型
-
-### 表结构
-
-- **houses** 家庭房间（id、name、token、created_at）
-- **members** 成员（id、house_id、name、token）
-- **categories** 分类（预置 8 类）
-- **items** 清单项目（name、category、qty、note、done、added_by）
-- **history** 操作日志（action、detail、actor、at）
-
-### 认证方式
-
-- 创建家庭：无 token
-- 加入家庭：使用邀请 token
-- 其他操作：使用个人 memberToken（header `X-User-Token`）
-
----
-
-## 邀请流程
-
-```
-你创建家庭
-  ↓
-系统生成 house_id (6 位) + house_token (12 位) + member_token (12 位)
-  ↓
-你打开邀请弹窗，看到邀请链接
-  ↓
-复制链接发到微信群
-  ↓
-家人点链接 → 自动填充 house_id + token → 输入昵称
-  ↓
-加入成功，浏览器记住 member_token，下次直接进
-  ↓
-你随时可以"重置邀请码"，旧的失效
+npx wrangler d1 execute shopping-list-db --local --file web/functions/api/schema.sql
 ```
 
 ---
@@ -229,49 +120,30 @@ shopping-list/
 ## 同步机制
 
 **简单轮询（5 秒一次）**：
-
 - 前台页面每 5 秒 GET 一次新数据
 - 页面切到后台（`visibilitychange`）自动暂停轮询
 - 切回前台立刻刷新一次
 - 冲突处理：最后写入胜（Last Write Wins）
-- 断网时读本地缓存
-
-**为什么不用 WebSocket**：
-
-WebSocket 需要 Durable Objects，Workers 免费版没有。轮询延迟 5 秒，对购物清单完全够用，且完全免费。
 
 ---
 
 ## 常见问题
 
-### Q：家人打开链接说"ID 和 token 无效"？
+### Q：API 和页面同域吗？
 
-- 检查是不是复制全了
-- 房主是否刚重置过 token（旧 token 立即失效）
-- 家庭 ID 是 6 位（如 `k8f2m9`），token 是 12 位（如 `aB3k9xQ2vY1z`）
+A：是的。前端在 `https://项目.pages.dev/`，API 在 `https://项目.pages.dev/api/*`，完全同域，无 CORS，无 DNS 问题。
 
-### Q：能不能导出清单？
+### Q：之前那个 `worker/` 目录和 `workers.dev` 域名怎么办？
 
-目前不支持。如果需要，可以在 settings 页面加个"导出 JSON"按钮，调用 `GET /items` 拿全量数据即可。
+A：已废弃。API 已迁移到 Pages Functions（`web/functions/api/`），不需要单独的 Worker。Git 里删掉即可。
 
-### Q：能不能多人同时操作同一项？
+### Q：邀请链接
 
-可以，但**最后写入胜**。比如你正在改备注，家人同时在改数量，最终会有一方被覆盖。购物清单场景下这种情况极少，可以接受。
+房主在页面右上角 👥 → 复制邀请链接（`https://项目.pages.dev/#家庭ID?token=邀请码`）→ 发给家人。
 
-### Q：家人退出了，怎么移除他？
+### Q：怎么清空已完成？
 
-目前无"移除成员"功能。如果需要，可以在 Worker 里加个 `DELETE /houses/:id/members/:mid`，然后前端加个移除按钮。
-
-### Q：数据能删除吗？
-
-整个家庭可以随时从 D1 删除：
-
-```bash
-npx wrangler d1 execute shopping-list-db --remote \
-  --command "DELETE FROM houses WHERE id='<houseId>'"
-```
-
-同时删除相关表：`members`、`categories`、`items`、`history`。
+底部"🧹 清空已完成"按钮。
 
 ### Q：能换颜色主题吗？
 
@@ -284,7 +156,5 @@ npx wrangler d1 execute shopping-list-db --remote \
 - 分类图标自定义
 - 项目拖拽排序
 - 批量导入导出
-- 家庭头像/主题色
 - 每日购物完成统计
-- 多人提醒（微信/企微通知）
 - 语音添加物品（Web Speech API）
