@@ -8,7 +8,7 @@ compatibility_date = "2026-10-01"
 
 [vars]
 # 前端允许的源（同源部署也可以留空，默认 *）
-ALLOWED_ORIGIN = "https://shopping-list.pages.dev"
+ALLOWED_ORIGIN = "https://shopping-list-c6p.pages.dev"
 
 # =====================================================
 # D1 数据库绑定：
