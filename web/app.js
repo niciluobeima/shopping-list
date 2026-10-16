@@ -34,6 +34,9 @@
     modal: null, // 'invite' | 'members' | 'history' | 'clear-confirm'
   };
 
+  // 主界面外壳是否已渲染（用于轮询时只更新列表，不重建输入框）
+  let shellRendered = false;
+
   // ---------- 工具 ----------
   const $ = sel => document.querySelector(sel);
   const app = () => document.getElementById("app");
@@ -298,44 +301,8 @@
     // 已完成的放最后
     const doneItems = filtered.filter(i => i.done);
 
-    app().innerHTML = `
-      <div class="app">
-        <div class="header">
-          <div class="header-title">
-            🛒 <span>${escapeHtml(state.houseName || "购物清单")}</span>
-          </div>
-          <div class="header-actions">
-            <button class="icon-btn" data-action="modal-invite" title="邀请">👥</button>
-            <button class="icon-btn" data-action="modal-settings" title="设置">⚙️</button>
-          </div>
-        </div>
-
-        <div class="search">
-          <span class="search-icon">🔍</span>
-          <input type="text" id="search-input" placeholder="搜索物品" value="${escapeAttr(state.search)}">
-        </div>
-
-        <div class="categories">
-          <button class="chip ${state.activeCategory === 'all' ? 'active' : ''}" data-action="filter" data-cat="all">
-            全部 ${pendingCount + doneTotal}
-          </button>
-          ${state.categories.map(c => `
-            <button class="chip ${state.activeCategory === c.id ? 'active' : ''}" data-action="filter" data-cat="${c.id}">
-              ${c.emoji} ${escapeHtml(c.name)}
-            </button>
-          `).join("")}
-        </div>
-
-        <div class="add-item">
-          <div class="add-row">
-            <input class="add-input" id="add-name" type="text" placeholder="添加物品，如：牛奶 2L">
-            <select class="add-category" id="add-category">
-              ${state.categories.map(c => `<option value="${c.id}">${c.emoji} ${escapeHtml(c.name)}</option>`).join("")}
-            </select>
-            <button class="add-btn" data-action="do-add">+</button>
-          </div>
-        </div>
-
+    // 只渲染物品列表部分（静态外壳保持不变，避免输入框/下拉框被重置）
+    const listHtml = `
         ${Object.keys(grouped).length > 0 ? `
           ${Object.values(grouped).map(({ cat, items }) => `
             <div class="section">
@@ -369,38 +336,136 @@
             <div class="empty-desc">上面的输入框添加第一个物品吧</div>
           </div>
         ` : ''}
-
-        <div class="footer-actions">
-          ${doneTotal > 0 ? `
-            <button class="btn btn-secondary btn-sm" data-action="clear-done">
-              🧹 清空已完成 (${doneTotal})
-            </button>
-          ` : ''}
-          ${total > 0 ? `
-            <button class="btn btn-secondary btn-sm" data-action="modal-history">
-              📜 历史
-            </button>
-          ` : ''}
-          <button class="btn btn-secondary btn-sm" data-action="logout" title="退出">
-            🚪
-          </button>
-        </div>
-      </div>
-      ${renderModal()}
     `;
 
-    // 绑定搜索
-    const searchInput = $("#search-input");
-    if (searchInput) {
-      searchInput.addEventListener("input", e => {
-        state.search = e.target.value;
-        // 不重绘整个页面，只重绘列表
-        renderMain();
-        const newInput = $("#search-input");
-        newInput.focus();
-        newInput.setSelectionRange(newInput.value.length, newInput.value.length);
-      });
+    // 首次渲染：构建完整外壳（含静态输入区）
+    if (!shellRendered) {
+      shellRendered = true;
+      app().innerHTML = `
+        <div class="app">
+          <div class="header">
+            <div class="header-title">
+              🛒 <span>${escapeHtml(state.houseName || "购物清单")}</span>
+            </div>
+            <div class="header-actions">
+              <button class="icon-btn" data-action="modal-invite" title="邀请">👥</button>
+              <button class="icon-btn" data-action="modal-settings" title="设置">⚙️</button>
+            </div>
+          </div>
+
+          <div class="search">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="search-input" placeholder="搜索物品" value="${escapeAttr(state.search)}">
+          </div>
+
+          <div class="categories">
+            <button class="chip ${state.activeCategory === 'all' ? 'active' : ''}" data-action="filter" data-cat="all">
+              全部 ${pendingCount + doneTotal}
+            </button>
+            ${state.categories.map(c => `
+              <button class="chip ${state.activeCategory === c.id ? 'active' : ''}" data-action="filter" data-cat="${c.id}">
+                ${c.emoji} ${escapeHtml(c.name)}
+              </button>
+            `).join("")}
+          </div>
+
+          <div class="add-item">
+            <div class="add-row">
+              <input class="add-input" id="add-name" type="text" placeholder="添加物品，如：牛奶 2L">
+              <select class="add-category" id="add-category">
+                ${state.categories.map(c => `<option value="${c.id}">${c.emoji} ${escapeHtml(c.name)}</option>`).join("")}
+              </select>
+              <button class="add-btn" data-action="do-add">+</button>
+            </div>
+          </div>
+
+          <div id="item-lists">${listHtml}</div>
+
+          <div class="footer-actions">
+            ${doneTotal > 0 ? `
+              <button class="btn btn-secondary btn-sm" data-action="clear-done">
+                🧹 清空已完成 (${doneTotal})
+              </button>
+            ` : ''}
+            ${total > 0 ? `
+              <button class="btn btn-secondary btn-sm" data-action="modal-history">
+                📜 历史
+              </button>
+            ` : ''}
+            <button class="btn btn-secondary btn-sm" data-action="logout" title="退出">
+              🚪
+            </button>
+          </div>
+        </div>
+        ${renderModal()}
+      `;
+
+      // 绑定搜索（只更新列表，不重建外壳）
+      const searchInput = $("#search-input");
+      if (searchInput) {
+        searchInput.addEventListener("input", e => {
+          state.search = e.target.value;
+          renderItemListOnly();
+        });
+      }
+    } else {
+      // 轮询刷新：只更新物品列表，保留输入框/下拉框状态
+      const listContainer = $("#item-lists");
+      if (listContainer) listContainer.innerHTML = listHtml;
     }
+  }
+
+  // 搜索时只重绘列表（不触碰输入框/下拉框）
+  function renderItemListOnly() {
+    const listContainer = $("#item-lists");
+    if (!listContainer) return;
+    const filtered = state.items.filter(item => {
+      if (state.activeCategory !== "all" && item.category !== state.activeCategory) return false;
+      if (state.search && !item.name.toLowerCase().includes(state.search.toLowerCase())) return false;
+      return true;
+    });
+    const doneItems = filtered.filter(i => i.done);
+    const grouped = {};
+    for (const item of filtered) {
+      if (!item.done) {
+        const cat = state.categories.find(c => c.id === item.category) || { id: item.category, name: item.category || '其他', emoji: '📦' };
+        if (!grouped[cat.id]) grouped[cat.id] = { cat, items: [] };
+        grouped[cat.id].items.push(item);
+      }
+    }
+    listContainer.innerHTML = `
+        ${Object.keys(grouped).length > 0 ? `
+          ${Object.values(grouped).map(({ cat, items }) => `
+            <div class="section">
+              <div class="section-header">
+                <span>${cat.emoji} ${escapeHtml(cat.name)}</span>
+                <span class="section-count">${items.length} 项</span>
+              </div>
+              <div class="item-list">
+                ${items.map(item => renderItem(item)).join("")}
+              </div>
+            </div>
+          `).join("")}
+        ` : ''}
+        ${doneItems.length > 0 ? `
+          <div class="section">
+            <div class="section-header">
+              <span>✅ 已完成</span>
+              <span class="section-count">${doneItems.length} 项</span>
+            </div>
+            <div class="item-list">
+              ${doneItems.map(item => renderItem(item)).join("")}
+            </div>
+          </div>
+        ` : ''}
+        ${filtered.length === 0 ? `
+          <div class="empty">
+            <div class="empty-icon">📝</div>
+            <div class="empty-title">清单空空如也</div>
+            <div class="empty-desc">上面的输入框添加第一个物品吧</div>
+          </div>
+        ` : ''}
+    `;
   }
 
   function renderItem(item) {
@@ -728,7 +793,11 @@
       case "save-edit": saveEdit(btn.dataset.id); break;
       case "filter":
         state.activeCategory = btn.dataset.cat;
-        renderMain();
+        // 更新 chip 高亮（不重建外壳）
+        document.querySelectorAll(".categories .chip").forEach(ch => {
+          ch.classList.toggle("active", ch.dataset.cat === state.activeCategory);
+        });
+        renderItemListOnly();
         break;
     }
   });
