@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>家庭购物清单</title>
+<meta name="description" content="家庭成员共享购物清单">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#10b981">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+// Worker API 地址（部署后替换）
+window.WORKER_URL = 'https://shopping-list.2437276194.workers.dev';
+</script>
+<script src="app.js"></script>
+</body>
+</html>

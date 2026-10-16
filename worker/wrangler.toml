@@ -1,0 +1,25 @@
+# 家庭共享购物清单 · Cloudflare Worker 配置
+# 部署：npx wrangler deploy
+# 完整说明见同目录 README.md
+
+name = "shopping-list"
+main = "index.js"
+compatibility_date = "2026-10-01"
+
+[vars]
+# 前端允许的源（同源部署也可以留空，默认 *）
+ALLOWED_ORIGIN = "https://shopping-list.pages.dev"
+
+# =====================================================
+# D1 数据库绑定：
+# 1. 在 Cloudflare Dashboard → Workers & Pages → D1 数据库
+# 2. 点 "Create a database"，命名如 "shopping-list-db"
+# 3. 拿到 Database ID，替换下面 id
+# 4. 建表：npx wrangler d1 apply --config wrangler.toml
+#    （会读同目录的 schema.sql）
+# =====================================================
+
+[[d1_databases]]
+binding = "DB"
+database_name = "shopping-list-db"
+database_id = "fd82825a-4c45-4b15-982f-99d8180ef130"

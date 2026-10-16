@@ -1,0 +1,16 @@
+{
+  "name": "shopping-list-worker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "家庭共享购物清单 Cloudflare Worker",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "d1:apply": "wrangler d1 apply --config wrangler.toml",
+    "d1:init": "wrangler d1 migrations create --config wrangler.toml",
+    "tail": "wrangler tail"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
