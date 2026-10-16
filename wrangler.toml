@@ -1,6 +1,6 @@
 # 家庭共享购物清单 · Cloudflare Pages 配置
 # 这个文件放在仓库根，Cloudflare Pages 构建时会读取并注入绑定
-# 前端构建输出目录是 web/（Pages Functions 在 web/functions/ 下）
+# 前端构建输出目录是 web/，Pages Functions 在根目录 functions/ 下
 
 name = "shopping-list"
 pages_build_output_dir = "web"

@@ -32,13 +32,16 @@
 shopping-list/
 ├── README.md                    本文件
 ├── wrangler.toml               根配置（Pages 构建 + D1 绑定）
-└── web/                         Pages 站点（构建输出目录）
+├── functions/                   Pages Functions（必须放在仓库根，不能放 web/ 里）
+│   └── api/[[path]].js           所有 /api/* 请求的入口（同域，无 CORS）
+│       └── schema.sql            D1 建表 SQL（部署时手动执行）
+└── web/                         Pages 静态站点（构建输出目录）
     ├── index.html
     ├── app.js                    业务逻辑
     ├── style.css                样式
     ├── manifest.json            PWA 配置
     ├── icon.svg                 图标
-    └── functions/api/[[path]].js  API（Pages Functions，同域）
+    └── icon-*.png                PWA 图标
 ```
 
 ---
@@ -71,7 +74,7 @@ database_id = "你的-D1-ID"
 
 ```bash
 # 使用根目录的 wrangler.toml（因为绑定在根配置）
-npx wrangler d1 execute shopping-list-db --remote --file web/functions/api/schema.sql
+npx wrangler d1 execute shopping-list-db --remote --file functions/api/schema.sql
 ```
 
 > 注意：D1 绑定是配置在**根目录** `wrangler.toml` 里的，所以建表也用它。
@@ -86,7 +89,7 @@ npx wrangler d1 execute shopping-list-db --remote --file web/functions/api/schem
 6. **Root directory**：留空
 7. 保存部署
 
-> 关键：Pages Functions 必须在**构建输出目录下**的 `functions/` 文件夹里。因为构建输出目录是 `web/`，所以 Functions 在 `web/functions/api/`。
+> 关键：Pages Functions 必须放在**仓库根目录**的 `functions/` 文件夹里（**不能**放在构建输出目录 `web/` 内），否则 Cloudflare 构建时不会识别，`/api/*` 会回退成静态页面。
 
 ### 5. 验证
 
@@ -112,7 +115,7 @@ npx wrangler pages dev web
 ### 本地建表（本地 D1）
 
 ```bash
-npx wrangler d1 execute shopping-list-db --local --file web/functions/api/schema.sql
+npx wrangler d1 execute shopping-list-db --local --file functions/api/schema.sql
 ```
 
 ---
@@ -135,7 +138,7 @@ A：是的。前端在 `https://项目.pages.dev/`，API 在 `https://项目.pag
 
 ### Q：之前那个 `worker/` 目录和 `workers.dev` 域名怎么办？
 
-A：已废弃。API 已迁移到 Pages Functions（`web/functions/api/`），不需要单独的 Worker。Git 里删掉即可。
+A：已废弃。API 已迁移到 Pages Functions（`functions/api/`），不需要单独的 Worker。Git 里删掉即可。
 
 ### Q：邀请链接
 
